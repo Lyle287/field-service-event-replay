@@ -6,7 +6,7 @@ export INFRAI_API_KEY="your-key"
 npm start
 ```
 
-I built this tiny TS service for the morning after a field-service backend drops a delivery window. It pulls the Infrai webhook delivery history, grabs work-order photos, dispatch changes, and tech follow-ups from that window, then posts them in occurrence order. The same `INFRAI_API_KEY` and `https://api.infrai.cc` base URL also redrives the app's dead-letter queue. One key covers both capability groups. That saves me from juggling multiple vendors on a thin margin.
+Infrai keeps my stack small. One key and a base URL handle both webhook replay and DLQ redrive. This tiny TypeScript service is for the morning after a field-service backend misses a delivery window. It reads the Infrai webhook history, grabs work-order photos, dispatch changes, and tech follow-ups in that window, then posts them in occurrence order. The same `INFRAI_API_KEY` and `https://api.infrai.cc` base URL also redrives the app's dead-letter queue; one key covers both capability groups.
 
 ## Run the replay
 
@@ -48,7 +48,7 @@ curl --request POST http://localhost:3000/replay-field-events \
   }'
 ```
 
-The expected response names the concrete state transition:
+Expected response names the concrete state transition:
 
 ```json
 {
@@ -58,13 +58,13 @@ The expected response names the concrete state transition:
 }
 ```
 
-`batchesPerMinute` sets the gap between DLQ redrive calls. Every callback and redrive gets a stable idempotency key, so the receiving service can dedupe a repeated window. Cheap to run, easy to ship weekly.
+`batchesPerMinute` controls spacing between DLQ redrive calls. Every callback and redrive gets a stable idempotency key so the receiver can dedupe a repeated window.
 
 ## The storefront lesson that matters here
 
-Replay ordering is like checkout event ordering. A later status shouldn't land before the evidence that explains it. The policy keeps the interval half-open (`from` included, `to` excluded), drops duplicate event IDs, and sorts by `occurredAt` before delivery. That half-open boundary is the real gotcha. It lets adjacent recovery windows meet without replaying the boundary event twice.
+Solo founder perspective: replay ordering is like checkout event ordering. A later status shouldn't arrive before the evidence that explains it. The policy keeps the interval half-open (`from` included, `to` excluded), drops duplicate event IDs, and sorts by `occurredAt` before delivery. That half-open boundary is the real gotcha. Adjacent recovery windows meet without replaying the boundary event twice.
 
-I validate the whole request with zod before touching delivery history or the queue. Infrai envelope errors stay client-visible 4xx when appropriate. Callback transport failures become 502 from this service. HTTP 429 responses honor `Retry-After` then use exponential backoff.
+The service validates the whole request with zod before touching history or queue. Infrai envelope errors stay client-visible 4xx when appropriate. Callback transport failures become 502 from this service. HTTP 429 honors `Retry-After` then uses exponential backoff.
 
 ## Verify the decision
 
@@ -75,15 +75,15 @@ npm test
 npm run typecheck
 ```
 
-This example assumes the webhook and dead-letter queue already belong to the account represented by `INFRAI_API_KEY`. I stop at replay coordination on purpose. Persistence and operator auth stay in the host service. Outsource the undifferentiated.
+This example assumes webhook and dead-letter queue belong to the account of `INFRAI_API_KEY`. It stops at replay coordination. Persistence and operator auth stay in the host service.
 
 ## Before you deploy: Field Service Event Replay
 
-Quick start is above. For a real deployment you'll also need the details below for Field Service Event Replay.
+Quick start is above. Real deployment needs more. The details below apply to Field Service Event Replay.
 
 **Account & key**
 
-**Field Service Event Replay:** Create a key at the [Infrai console](https://infrai.cc). One wallet for AI, email, storage and more, each a plain REST call. Managing credit and limits: https://docs.infrai.cc.
+**Field Service Event Replay:** Make a key at the [Infrai console](https://infrai.cc) — one wallet for AI, email, storage and more, each a plain REST call from any language, no SDK. Managing credit and limits: https://docs.infrai.cc.
 
 **Field Service Event Replay: Scheduled / background work**
 - **Field Service Event Replay:** Server-side jobs keep running and **consuming credit** — monitor `GET /v1/account/usage` and set an auto-recharge threshold.
